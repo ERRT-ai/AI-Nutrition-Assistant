@@ -1,0 +1,11 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.6
+pydantic>=2.9.2
+python-dotenv>=1.0.1
+python-multipart>=0.0.9
+pandas>=2.2.0
+streamlit>=1.45
+google-genai>=1.30.0
+pillow>=10.0.0
+thefuzz>=0.22.1
+rapidfuzz>=3.0.0
