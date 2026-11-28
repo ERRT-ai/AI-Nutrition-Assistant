@@ -14,6 +14,7 @@ PlateWise AI is a full-stack food health and nutrition assistant. Users can crea
 - [Local Development](#local-development)
 - [Cloud Deployment](#cloud-deployment)
 - [Backend API](#backend-api)
+- [Intent Routing Experiment](#intent-routing-experiment)
 - [Supabase Setup](#supabase-setup)
 - [Data Files](#data-files)
 - [Troubleshooting](#troubleshooting)
@@ -324,6 +325,15 @@ nlp/nlp_api.py
 | `POST` | `/build-report` | Generate the final structured report for storage |
 
 The backend reuses the original NLP logic in `platewise_streamlit_app.py` and related modules. It combines Gemini output, local food search, user profile context, allergy handling, condition extraction, and report structuring.
+
+## Intent Routing Experiment
+
+The offline experiment compares the existing rules, a Qwen2.5-0.5B-Instruct baseline, and the same model with a trained LoRA adapter. It covers saved nutrition queries, meal edits, and profile changes using synthetic examples. The routing experiment writes evaluation files.
+
+- [Training and evaluation](nlp/distill/ROUTER.md)
+- [Colab notebook](nlp/distill/intent_router_colab.ipynb)
+
+To run in Colab, download the ZIP of this repository revision and open the notebook. Select a GPU runtime and upload the ZIP in the first cell. The notebook exports the adapter, base model revision, and evaluation results.
 
 ## Supabase Setup
 

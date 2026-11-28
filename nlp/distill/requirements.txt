@@ -1,0 +1,5 @@
+# Install the appropriate CPU/CUDA build of PyTorch before these requirements.
+transformers==4.57.1
+trl==0.24.0
+peft==0.18.0
+datasets==5.0.1

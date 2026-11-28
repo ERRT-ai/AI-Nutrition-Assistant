@@ -24,6 +24,7 @@ let currentImageFile = null;
 let currentMeal = null;
 let currentProfile = null;
 let lastAnalysis = null;
+let previousMealAdvice = null;
 let ingredientEditorDirty = false;
 let mealAdviceNeedsRefresh = false;
 let mealReportFinalized = false;
@@ -41,6 +42,12 @@ function addMessage(text, sender = "ai") {
   msg.innerText = text || "No response.";
   chatMessages.appendChild(msg);
   chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function rememberMealAdvice(text) {
+  if (currentMeal && text) {
+    previousMealAdvice = { meal: JSON.stringify(currentMeal), text: text.slice(0, 1600) };
+  }
 }
 
 function isCannotEatMessage(text) {
@@ -1143,6 +1150,9 @@ function renderIngredientEditor() {
           }
 
           addMessage(advice || "Looks good. The meal analysis is ready.", "ai");
+          if (lastAnalysis?.insight && lastAnalysis.meal_advice_reply !== false) {
+            rememberMealAdvice(advice);
+          }
           addMessage("Tap Report to save this meal to your history.", "ai");
         } catch (err) {
           console.error(err);
@@ -1617,6 +1627,7 @@ analyzeBtn?.addEventListener("click", async () => {
     }
 
     currentMeal = data.meal || null;
+    previousMealAdvice = null;
     currentProfile = data.profile || profile;
     lastAnalysis = data;
     ingredientEditorDirty = false;
@@ -1649,6 +1660,7 @@ sendBtn?.addEventListener("click", async () => {
 
   addMessage(text, "user");
   chatInput.value = "";
+  sendBtn.disabled = true;
 
   try {
     addMessage("Thinking...", "ai");
@@ -1660,6 +1672,11 @@ sendBtn?.addEventListener("click", async () => {
     if (profileOnlyRestrictionUpdate) {
       removeIngredientEditor();
     }
+    const meal = mealReportFinalized || profileOnlyRestrictionUpdate ? null : currentMeal;
+    const priorAdvice =
+      meal && !ingredientEditorDirty && previousMealAdvice?.meal === JSON.stringify(meal)
+        ? previousMealAdvice.text
+        : "";
 
     const res = await fetch(`${NLP_BASE}/chat-turn`, {
       method: "POST",
@@ -1668,8 +1685,9 @@ sendBtn?.addEventListener("click", async () => {
       },
       body: JSON.stringify({
         user_text: text,
-        meal: mealReportFinalized || profileOnlyRestrictionUpdate ? null : currentMeal,
+        meal,
         profile: effectiveProfile,
+        previous_meal_advice: priorAdvice,
       }),
     });
 
@@ -1706,7 +1724,17 @@ sendBtn?.addEventListener("click", async () => {
       removeRestrictionFromProfileCache(canEatFood);
     }
 
-    addMessage(data.reply || "Done.", "ai");
+    if (Object.keys(data.profile_updates || {}).length) {
+      previousMealAdvice = null;
+    }
+    if (data.meal_advice_reply) {
+      rememberMealAdvice(data.reply);
+    }
+    const sources = (data.insight?.who_rules || [])
+      .filter((rule) => data.chatbot?.source_ids?.includes(rule.id))
+      .map((rule) => rule.short_label || rule.id);
+    const reply = data.reply || "Done.";
+    addMessage(sources.length ? `${reply}\n${sources.join(", ")}` : reply, "ai");
 
     if (currentMeal && !mealReportFinalized && !profileOnlyRestrictionUpdate) {
       renderIngredientEditor();
@@ -1716,6 +1744,8 @@ sendBtn?.addEventListener("click", async () => {
   } catch (err) {
     console.error(err);
     addMessage(friendlyErrorMessage(err.message, "Chat failed."), "ai");
+  } finally {
+    sendBtn.disabled = false;
   }
 });
 
@@ -1840,6 +1870,7 @@ reportBtn?.addEventListener("click", async () => {
 
     mealReportFinalized = true;
     currentMeal = null;
+    previousMealAdvice = null;
     ingredientEditorDirty = false;
     mealAdviceNeedsRefresh = false;
     removeIngredientEditor();

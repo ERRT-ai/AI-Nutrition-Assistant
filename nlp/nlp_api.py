@@ -11,10 +11,11 @@ import pandas as pd
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from PIL import Image
 
 import platewise_streamlit_app as platewise
+from chatbot_agent import build_context, is_chatbot_question, run_chatbot
 
 
 # ===============================
@@ -62,6 +63,7 @@ class ChatRequest(BaseModel):
     user_text: str
     meal: Optional[dict] = None
     profile: dict
+    previous_meal_advice: str = Field(default="", max_length=1600)
 
 
 class ReportRequest(BaseModel):
@@ -915,6 +917,7 @@ def chat_turn(req: ChatRequest):
             pass
 
         correction_message = None
+        meal_advice_reply = False
 
         is_meal_correction = bool(
             meal
@@ -971,6 +974,7 @@ def chat_turn(req: ChatRequest):
 
         elif meal and (intent == "meal_analysis" or is_meal_related_question(req.user_text)):
             reply = platewise.generate_advice(profile, meal, kb)
+            meal_advice_reply = True
 
         elif intent == "allergy":
             reply = existing_allergy_reply(req.user_text, profile) or platewise.build_diet_preference_guidance(profile, meal)
@@ -999,6 +1003,7 @@ def chat_turn(req: ChatRequest):
 
         elif meal:
             reply = platewise.generate_advice(profile, meal, kb)
+            meal_advice_reply = True
 
         elif intent == "greeting":
             reply = (
@@ -1012,16 +1017,32 @@ def chat_turn(req: ChatRequest):
                 "I can also update your profile if you tell me your goal, weight, condition, or dietary restriction."
             )
 
+        insight = api_insight(profile, meal)
+        chatbot = None
+        if (
+            meal
+            and not (updates_text or is_meal_correction or correction_message)
+            and is_chatbot_question(req.user_text, intent)
+        ):
+            context = build_context(req.user_text, req.previous_meal_advice, meal, insight["who_rules"])
+            chatbot = run_chatbot(context, reply)
+            if chatbot:
+                reply = chatbot["answer"]
+                if chatbot["status"] in {"answered", "clarify"}:
+                    meal_advice_reply = chatbot["status"] == "answered"
+
         return {
             "ok": True,
             "reply": reply,
             "meal": meal,
-            "insight": api_insight(profile, meal),
+            "insight": insight,
             "items_for_db": meal_items_for_db(meal),
             "report_totals": report_totals(meal),
             "profile": profile,
             "profile_updates": changed_profile_updates(before_profile, profile),
             "excluded_allergy_ingredients": excluded_allergens,
+            "meal_advice_reply": meal_advice_reply,
+            "chatbot": {key: value for key, value in chatbot.items() if key != "answer"} if chatbot else None,
         }
 
     except Exception as e:
