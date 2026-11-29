@@ -14,6 +14,7 @@ PlateWise AI is a full-stack food health and nutrition assistant. Users can crea
 - [Local Development](#local-development)
 - [Cloud Deployment](#cloud-deployment)
 - [Backend API](#backend-api)
+- [PlateWise project walkthrough](docs/PLATEWISE_PROJECT.md)
 - [Intent Routing Experiment](#intent-routing-experiment)
 - [Supabase Setup](#supabase-setup)
 - [Data Files](#data-files)
@@ -321,7 +322,7 @@ nlp/nlp_api.py
 | `POST` | `/analyze-image` | Analyse a meal image and return detected meal data |
 | `POST` | `/edit-meal` | Recalculate nutrition after ingredient edits |
 | `POST` | `/meal-advice` | Generate advice for the current meal and user profile |
-| `POST` | `/chat-turn` | Handle normal chat and profile/condition/goal update intents |
+| `POST` | `/chat-turn` | Route conversation, saved meal queries, and profile updates |
 | `POST` | `/build-report` | Generate the final structured report for storage |
 
 The backend reuses the original NLP logic in `platewise_streamlit_app.py` and related modules. It combines Gemini output, local food search, user profile context, allergy handling, condition extraction, and report structuring.

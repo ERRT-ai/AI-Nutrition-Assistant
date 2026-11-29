@@ -11,11 +11,12 @@ import pandas as pd
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from PIL import Image
 
 import platewise_streamlit_app as platewise
 from chatbot_agent import build_context, is_chatbot_question, run_chatbot
+from record_query_agent import ChatRequest, build_chat_graph
 
 
 # ===============================
@@ -58,13 +59,6 @@ app.add_middleware(
 # ===============================
 # REQUEST MODELS
 # ===============================
-
-class ChatRequest(BaseModel):
-    user_text: str
-    meal: Optional[dict] = None
-    profile: dict
-    previous_meal_advice: str = Field(default="", max_length=1600)
-
 
 class ReportRequest(BaseModel):
     meal: dict
@@ -898,8 +892,7 @@ def meal_advice(req: MealAdviceRequest):
         }
 
 
-@app.post("/chat-turn")
-def chat_turn(req: ChatRequest):
+def legacy_chat_turn(req: ChatRequest):
     try:
         profile = require_profile(req.profile)
         before_profile = copy.deepcopy(profile)
@@ -1057,6 +1050,14 @@ def chat_turn(req: ChatRequest):
             "report_totals": {},
             "profile_updates": {},
         }
+
+
+chat_graph = build_chat_graph(legacy_chat_turn)
+
+
+@app.post("/chat-turn")
+def chat_turn(req: ChatRequest):
+    return chat_graph.invoke({"request": req})["response"]
 
 
 @app.post("/build-report")

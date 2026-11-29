@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabaseClient.js";
 import { upsertDailySummary } from "../lib/data.js";
+import { formatSavedReportTotals, readSavedReportTotals, recordedAmount } from "../lib/recordQuery.js";
 
 // Merged version: keeps the new UI deployment setting, while preserving the old editable-ingredient workflow.
 const IS_LOCAL =
@@ -62,6 +63,28 @@ function todayLocalISO() {
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function recordMemoryKey(userId) {
+  return `platewise_record_memory:${userId}`;
+}
+
+function getRecordMemory(userId) {
+  try {
+    return JSON.parse(sessionStorage.getItem(recordMemoryKey(userId)));
+  } catch {
+    return null;
+  }
+}
+
+function saveRecordMemory(userId, memory) {
+  try {
+    const key = recordMemoryKey(userId);
+    if (memory) sessionStorage.setItem(key, JSON.stringify(memory));
+    else sessionStorage.removeItem(key);
+  } catch {
+    // Some browsers disable session storage. The current turn can still complete.
+  }
 }
 
 function safeNumber(value, fallback = 0) {
@@ -1688,6 +1711,8 @@ sendBtn?.addEventListener("click", async () => {
         meal,
         profile: effectiveProfile,
         previous_meal_advice: priorAdvice,
+        record_date: todayLocalISO(),
+        record_memory: getRecordMemory(appUser.id),
       }),
     });
 
@@ -1695,6 +1720,23 @@ sendBtn?.addEventListener("click", async () => {
 
     if (!data.ok) {
       addMessage(data.reply || "Chat failed.", "ai");
+      return;
+    }
+
+    const query = data.record_query;
+    if (query?.status === "ready") {
+      try {
+        const totals = await readSavedReportTotals(supabase, appUser.id, query);
+        saveRecordMemory(appUser.id, data.record_memory);
+        addMessage(formatSavedReportTotals(query, totals), "ai");
+      } catch {
+        addMessage(query.language === "zh" ? "暂时无法读取已保存的餐食，请重试。" : "Unable to read saved meals. Please try again.", "ai");
+      }
+      return;
+    }
+    saveRecordMemory(appUser.id, data.record_memory);
+    if (query?.status === "clarify") {
+      addMessage(data.reply, "ai");
       return;
     }
 
@@ -1898,12 +1940,12 @@ reportBtn?.addEventListener("click", async () => {
       final_summary: insight.final_summary || reportData.reply || null,
       recommendation: insight.recommendation || "No recommendation available.",
 
-      total_calories: safeNumber(totals.total_calories),
+      total_calories: recordedAmount(totals.total_calories),
       total_protein_g: safeNumber(totals.total_protein_g),
       total_fat_g: safeNumber(totals.total_fat_g),
       total_carbs_g: safeNumber(totals.total_carbs_g),
-      total_sodium_mg: safeNumber(totals.total_sodium_mg),
-      total_sugar_g: safeNumber(totals.total_sugar_g),
+      total_sodium_mg: recordedAmount(totals.total_sodium_mg),
+      total_sugar_g: recordedAmount(totals.total_sugar_g),
       total_fiber_g: safeNumber(totals.total_fiber_g),
     };
 
