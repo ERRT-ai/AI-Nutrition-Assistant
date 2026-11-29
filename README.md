@@ -329,7 +329,7 @@ The backend reuses the original NLP logic in `platewise_streamlit_app.py` and re
 
 ## Intent Routing Experiment
 
-The offline experiment compares the existing rules, a Qwen2.5-0.5B-Instruct baseline, and the same model with a trained LoRA adapter. It covers saved nutrition queries, meal edits, and profile changes using synthetic examples. The routing experiment writes evaluation files.
+The offline experiment compares cosine similarity against text templates, a Qwen2.5-0.5B-Instruct baseline, and the same model with a trained LoRA adapter. It covers saved nutrition queries, meal edits, and profile changes using synthetic examples. All three systems are scored on intents. The Qwen systems are also scored on arguments and complete plans.
 
 - [Training and evaluation](nlp/distill/ROUTER.md)
 - [Colab notebook](nlp/distill/intent_router_colab.ipynb)

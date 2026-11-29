@@ -16,14 +16,17 @@
 
 [router_train.jsonl](data/router_train.jsonl) 是 76 个训练样本和 16 个验证样本。[router_heldout.jsonl](data/router_heldout.jsonl) 是 30 个留出用例。问题和参考标签均为本次设计的合成用例。训练与验证、测试按变体组分开，测试集只用于最终对照。参考标签经过模式和上下文检查，可逐条查看。训练初始版本使用这些编写好的结构化目标做 LoRA-SFT。
 
-评测记录格式有效率、意图顺序全对、所有参数全对、完整计划全对，以及无需写入的请求中拟发起写入的次数。评分把同一过敏原的已知别名归一，例如「花生」和 `peanut`。规则组使用现有意图与修改检测器，见 `distill/router_eval.py` 的映射。旧规则没有日期范围和多指标查询路由，规则分数反映它在这组新任务上的覆盖。基础模型和 LoRA 模型使用相同提示、测试输入和贪心解码。
+余弦模板组使用 76 条训练样本构建模板库，将问题和必要的会话信息编码成字符 2–4 gram TF-IDF 向量，检索余弦相似度最高的模板，输出其意图序列。三组在相同 30 道留出题上比较意图匹配及写入意图误判。模板逐题输出包括命中模板 ID 和相似度。
 
-从 `nlp/` 开始。已安装项目运行依赖时可以直接跑规则组。
+原始 Qwen 和加载 LoRA 的同一个 Qwen 使用相同提示、测试输入和贪心解码，并额外比较 JSON 有效性、完整计划、参数及可执行写入误判。评分把同一过敏原的已知别名归一，例如「花生」和 `peanut`。
+
+从 `nlp/` 开始。已安装项目运行依赖时可以直接在 CPU 跑模板组。
 
 ```bash
 mkdir -p /tmp/platewise-router
 python -m distill.router_eval --cases distill/data/router_heldout.jsonl \
-  --systems rules --output /tmp/platewise-router/rules.jsonl
+  --systems template --training-data distill/data/router_train.jsonl \
+  --output /tmp/platewise-router/cosine-templates.jsonl
 ```
 
 正式训练使用固定版本的 `Qwen/Qwen2.5-0.5B-Instruct` 快照。下载后把 `BASE_MODEL_DIR` 设为快照目录。按训练机器驱动安装 PyTorch，再安装 `distill/requirements.txt`。CPU 冒烟可加 `--cpu --max-steps 8 --gradient-accumulation 1 --max-length 1536`。
@@ -32,7 +35,7 @@ python -m distill.router_eval --cases distill/data/router_heldout.jsonl \
 python -m distill.train --task router --data distill/data/router_train.jsonl \
   --model "$BASE_MODEL_DIR" --output /tmp/platewise-router/train
 python -m distill.router_eval --cases distill/data/router_heldout.jsonl \
-  --systems rules base lora --model "$BASE_MODEL_DIR" \
+  --systems template base lora --model "$BASE_MODEL_DIR" \
   --adapter /tmp/platewise-router/train/adapter \
   --training-data distill/data/router_train.jsonl \
   --output /tmp/platewise-router/comparison.jsonl

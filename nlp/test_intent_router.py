@@ -3,11 +3,26 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from distill.cosine_templates import CosineTemplates
 from distill.io import read_rows
 from intent_router import RoutePlan, RouterInput, canonical_plan, validate_plan
 
 
 class RouterContractTest(unittest.TestCase):
+    def test_cosine_templates_retrieve_intents_from_training_split_only(self):
+        rows = [
+            {"id": "train", "split": "train", "context": {"question": "今天的食物钠是多少"},
+             "answer": {"status": "ready", "steps": [
+                 {"intent": "record_query", "period": {"kind": "today"}, "metrics": ["sodium"]},
+             ]}},
+            {"id": "validation", "split": "validation", "context": {"question": "完全不同的描述"},
+             "answer": {"status": "other", "steps": []}},
+        ]
+        templates = CosineTemplates(rows)
+        matched = templates.retrieve(RouterInput(question="今天的食物钠是多少？"))
+        self.assertEqual(matched, {"intents": ["record_query"], "template_id": "train", "cosine": 1.0})
+        self.assertEqual(templates.retrieve(RouterInput(question="完全不同的描述"))["template_id"], None)
+
     def test_incomplete_write_is_not_ready(self):
         context = RouterInput(question="把那个改成一半", meal_ingredients=["米饭", "鸡肉"])
         plan = RoutePlan.model_validate({
